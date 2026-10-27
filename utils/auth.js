@@ -1,6 +1,7 @@
 const crypto = require("crypto");
 const AuthSession = require("../models/authSession.js");
 const wrapAsync = require("./wrapAsync.js");
+const { isJsonRequest } = require("./middleware.js");
 
 const SESSION_COOKIE = "stayvista_session";
 const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -72,6 +73,9 @@ const loadCurrentUser = wrapAsync(async (req, res, next) => {
 
 function requireAuth(req, res, next) {
     if (!req.currentUser) {
+        if (isJsonRequest(req)) {
+            return res.status(401).json({ error: "Authentication required." });
+        }
         return res.redirect(`/login?returnTo=${encodeURIComponent(req.originalUrl)}`);
     }
     next();

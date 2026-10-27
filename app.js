@@ -4,6 +4,7 @@ const app = express();
 const mongoose = require('mongoose');
 const Joi = require("joi");
 const Listing = require("./models/listing.js");
+const Review = require("./models/review.js");
 const path = require("path");
 const methodOverride = require("method-override");
 const ejsMate = require("ejs-mate");
@@ -12,7 +13,8 @@ const ExpressError = require("./utils/ExpressError.js");
 const User = require("./models/user.js");
 const { startSession, endSession, loadCurrentUser, requireAuth } = require("./utils/auth.js");
 const { hashPassword, verifyPassword } = require("./utils/password.js");
-const { listingSchema } = require("./schema.js");
+const { listingSchema, reviewSchema } = require("./schema.js");
+const { isJsonRequest, validate } = require("./utils/middleware.js");
 const PORT = process.env.PORT || 8080;
 
 
@@ -81,6 +83,9 @@ app.post("/signup", wrapAsync(async(req, res) => {
     const returnTo = getSafeReturnTo(req.body.returnTo);
     const { error, value } = authFormSchema.validate(req.body, { abortEarly: true });
     if (error) {
+        if (isJsonRequest(req)) {
+            throw new ExpressError(400, error.details[0].message);
+        }
         return renderAuthPage(res, "signup", 400, error.details[0].message, returnTo);
     }
 
@@ -95,12 +100,21 @@ app.post("/signup", wrapAsync(async(req, res) => {
         await user.save();
     } catch (err) {
         if (err.code === 11000) {
+            if (isJsonRequest(req)) {
+                throw new ExpressError(409, "An account with this email already exists.");
+            }
             return renderAuthPage(res, "signup", 409, "An account with this email already exists.", returnTo);
         }
         throw err;
     }
 
     await startSession(user, req, res);
+    if (isJsonRequest(req)) {
+        return res.status(201).json({
+            message: "Account created.",
+            user: { id: user._id, email: user.email },
+        });
+    }
     res.redirect(returnTo);
 }));
 
@@ -108,34 +122,38 @@ app.post("/login", wrapAsync(async(req, res) => {
     const returnTo = getSafeReturnTo(req.body.returnTo);
     const { error, value } = authFormSchema.validate(req.body, { abortEarly: true });
     if (error) {
+        if (isJsonRequest(req)) {
+            throw new ExpressError(400, error.details[0].message);
+        }
         return renderAuthPage(res, "login", 400, error.details[0].message, returnTo);
     }
 
     const user = await User.findOne({ email: value.email })
         .select("+passwordHash +passwordSalt");
     if (!user || !(await verifyPassword(value.password, user.passwordSalt, user.passwordHash))) {
+        if (isJsonRequest(req)) {
+            throw new ExpressError(401, "Email or password is incorrect.");
+        }
         return renderAuthPage(res, "login", 401, "Email or password is incorrect.", returnTo);
     }
 
     await startSession(user, req, res);
+    if (isJsonRequest(req)) {
+        return res.json({ message: "Logged in.", user: { id: user._id, email: user.email } });
+    }
     res.redirect(returnTo);
 }));
 
 app.post("/logout", wrapAsync(async(req, res) => {
     await endSession(req, res);
+    if (isJsonRequest(req)) {
+        return res.json({ message: "Logged out." });
+    }
     res.redirect("/home");
 }));
 
-const validateListing = (req, res, next) => {
-    let { error, value } = listingSchema.validate(req.body);
-    if (error) {
-        let errMsg = error.details.map((el) => el.message).join(",");
-        throw new ExpressError(400, errMsg);
-    } else {
-        req.body = value;
-        next();
-    }
-}
+const validateListing = validate(listingSchema);
+const validateReview = validate(reviewSchema);
 
 // index route
 
@@ -182,8 +200,8 @@ app.get("/listings", (req, res, next) => {
         filters: {
             place: filters.place || "",
             activity: filters.activity || "",
-            minPrice: filters.minPrice ?? "",
-            maxPrice: filters.maxPrice ?? "",
+            // minPrice: filters.minPrice ? ? "",
+            //maxPrice: filters.maxPrice ? ? "",
         },
     });
 }));
@@ -199,7 +217,7 @@ app.get("/listings/new", requireAuth, (req, res) => {
 
 app.get("/listings/:id", wrapAsync(async(req, res) => {
     let { id } = req.params;
-    let listing = await Listing.findById(id);
+    let listing = await Listing.findById(id).populate("reviews");
     if (!listing) {
         throw new ExpressError(404, "Listing not found");
     }
@@ -211,6 +229,9 @@ app.get("/listings/:id", wrapAsync(async(req, res) => {
 app.post("/listings", requireAuth, validateListing, wrapAsync(async(req, res) => {
     const newListing = new Listing(req.body.listing);
     await newListing.save();
+    if (isJsonRequest(req)) {
+        return res.status(201).json({ message: "Listing created.", listing: newListing });
+    }
     res.redirect("/listings");
 
 }));
@@ -234,6 +255,9 @@ app.put("/listings/:id", requireAuth, validateListing, wrapAsync(async(req, res)
     if (!listing) {
         throw new ExpressError(404, "Listing not found");
     }
+    if (isJsonRequest(req)) {
+        return res.json({ message: "Listing updated.", listing });
+    }
     res.redirect(`/listings/${id}`);
 }));
 
@@ -242,12 +266,47 @@ app.put("/listings/:id", requireAuth, validateListing, wrapAsync(async(req, res)
 app.delete("/listings/:id", requireAuth, wrapAsync(async(req, res) => {
     let { id } = req.params;
     let deletedListing = await Listing.findByIdAndDelete(id);
+    console.log(deletedListing);
     if (!deletedListing) {
         throw new ExpressError(404, "Listing not found");
+    }
+    if (isJsonRequest(req)) {
+        return res.json({ message: "Listing deleted.", listing: deletedListing });
     }
     res.redirect("/listings");
 }));
 
+// POST request for review
+
+app.post("/listings/:id/reviews", validateReview, wrapAsync(async(req, res) => {
+    let listing = await Listing.findById(req.params.id);
+    if (!listing) {
+        throw new ExpressError(404, "Listing not found");
+    }
+    let newReview = new Review(req.body.review);
+
+    listing.reviews.push(newReview);
+
+    await newReview.save();
+    await listing.save();
+
+    if (isJsonRequest(req)) {
+        return res.status(201).json({ message: "Review created.", review: newReview });
+    }
+    res.redirect(`/listings/${listing._id}`);
+}));
+
+// Post Request for delete reviews
+
+app.delete("/listings/:id/reviews/:reviewId", wrapAsync(async(req, res) => {
+
+    let { id, reviewId } = req.params;
+
+    await Listing.findByIdAndUpdate(id, { $pull: { reviews: reviewId } });
+    await Review.findByIdAndDelete(reviewId);
+
+    res.redirect(`/listings/${id}`);
+}));
 
 app.all(`/{*any}`, (req, res, next) => {
     next(new ExpressError(404, "Page not found"));
@@ -256,7 +315,21 @@ app.all(`/{*any}`, (req, res, next) => {
 // Error Handler Middlewere
 
 app.use((err, req, res, next) => {
-    let { statusCode = 500, message = "Something went wrong!" } = err;
+    let statusCode = err.statusCode || err.status || 500;
+    let message = err.message || "Something went wrong!";
+    if (err.name === "ValidationError") {
+        statusCode = 400;
+    } else if (err.name === "CastError") {
+        statusCode = 404;
+        message = "Resource not found.";
+    } else if (err.code === 11000) {
+        statusCode = 409;
+        message = "A record with this value already exists.";
+    }
+
+    if (isJsonRequest(req)) {
+        return res.status(statusCode).json({ error: message });
+    }
     res.status(statusCode).render("error.ejs", { message });
 
 });
