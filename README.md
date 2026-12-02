@@ -2,18 +2,18 @@
 
 **Discover places that feel like home.**
 
-StayVista is an accommodation listing web application built with Node.js, Express, MongoDB, and EJS. It provides a platform where users can explore available stays, search listings, and manage accommodation details after logging in.
+StayVista is an accommodation listing web application built with Node.js, Express, MongoDB, and EJS. Visitors can explore, create, update, and delete accommodation listings without signing in.
 
 ## ✨ Features
 
-- **User Authentication:** User registration and login with password hashing.
 - **Explore Listings:** Browse accommodation listings and view individual property details.
-- **Search and Filter:** Search stays by location, country, activity-related keywords, and price range.
 - **Create Listings:** Add accommodation details, including title, description, image URL, price, location, and country.
-- **Edit and Delete:** Manage listings after authentication.
+- **Edit and Delete:** Manage listings without an account.
 - **Responsive Interface:** Web pages built with EJS, CSS, and Bootstrap.
-- **Database Integration:** MongoDB with Mongoose for storing listings, users, and login sessions.
+- **Database Integration:** MongoDB with Mongoose for storing listings and reviews.
 - **Error Handling:** Custom error handling for invalid requests and missing listings.
+
+Authentication and authorization are not enabled. Listing and review create, edit, and delete routes are publicly accessible.
 
 ## 🛠️ Tech Stack
 
@@ -43,11 +43,9 @@ StayVista/
 │   └── index.js
 ├── models/
 │   ├── listing.js
-│   ├── user.js
-│   └── authSession.js
+│   └── review.js
 ├── utils/
-│   ├── auth.js
-│   ├── password.js
+│   ├── middleware.js
 │   ├── ExpressError.js
 │   └── wrapAsync.js
 ├── public/
@@ -56,7 +54,6 @@ StayVista/
 └── views/
     ├── layouts/
     ├── listings/
-    ├── auth/
     ├── home.ejs
     └── error.ejs
 ```
@@ -99,7 +96,7 @@ Never commit your `.env` file or expose database credentials publicly.
 ### 4. Start the Application
 
 ```bash
-npm start
+npm run dev
 ```
 
 Open the following URL in your browser:
@@ -117,7 +114,7 @@ StayVista is a Node.js web service and needs a reachable MongoDB database.
 3. Use these service settings:
    - **Runtime:** Node
    - **Build Command:** `npm install`
-   - **Start Command:** `npm start`
+   - **Start Command:** `node app.js`
    - **Instance Type:** Free is enough to try the app
 4. In the service's **Environment** settings, add:
    - `MONGODB_URI` — the MongoDB Atlas connection string, with the database username/password and database name filled in
@@ -134,10 +131,11 @@ To add missing sample listings to Atlas, set `MONGODB_URI` in your local `.env` 
 - Do not upload `.env` or `node_modules`.
 - Use a strong database password and restrict database network access where practical.
 - Keep dependencies updated.
+- Do not expose this deployment to untrusted users while public listing and review modifications are enabled.
 
 ## 🎯 Project Objective
 
-The objective of StayVista is to demonstrate full-stack web development using a server-rendered interface, REST-style routes, database integration, authentication, input validation, and deployment.
+The objective of StayVista is to demonstrate full-stack web development using a server-rendered interface, REST-style routes, database integration, input validation, and deployment.
 
 ## 🔮 Future Enhancements
 

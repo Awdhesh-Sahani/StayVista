@@ -17,12 +17,11 @@ const listingSchema = new Schema({
     image: {
         filename: {
             type: String,
-            default: "listingimage"
+
         },
         url: {
             type: String,
-            default: defaultImageUrl,
-            set: (url) => url ?.trim() || defaultImageUrl,
+
         }
     },
 
@@ -41,11 +40,14 @@ const listingSchema = new Schema({
     },
 
     reviews: [{
-            type: Schema.Types.ObjectId,
-            ref: "Review",
-        },
+        type: Schema.Types.ObjectId,
+        ref: "Review",
+    }, ],
 
-    ],
+    owner: {
+        type: Schema.Types.ObjectId,
+        ref: "User",
+    },
 });
 
 listingSchema.post("findOneAndDelete", async(listing) => {
